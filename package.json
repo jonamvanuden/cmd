@@ -1,0 +1,8 @@
+{
+  "name": "cmd-web",
+  "private": true,
+  "scripts": {
+    "build": "esbuild web/scene.js --bundle --minify --format=esm --target=es2020 --outfile=app/static/scene.min.js --legal-comments=none"
+  },
+  "devDependencies": { "esbuild": "^0.25.0", "three": "0.187.0" }
+}

@@ -95,6 +95,8 @@ server {
     ssl_certificate_key $CERT/privkey.pem;
     add_header Strict-Transport-Security "max-age=31536000" always;
     client_max_body_size 50m;
+    gzip on;
+    gzip_types text/javascript application/javascript text/css;
     location / {
         proxy_pass http://127.0.0.1:$PORT; proxy_http_version 1.1; proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr; proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;

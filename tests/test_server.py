@@ -122,6 +122,21 @@ class HttpTest(unittest.TestCase):
         code, _, _ = self.req("GET", "/", headers={"Cookie": f"{auth.COOKIE}=jonam|{exp}|deadbeef"})
         self.assertEqual(code, 303)
 
+    def test_static_bundle_is_public_and_cached(self):
+        code, h, body = self.req("GET", "/static/scene.min.js")
+        self.assertEqual(code, 200)
+        self.assertTrue(h["Content-Type"].startswith("text/javascript"))
+        self.assertIn("max-age", h["Cache-Control"])
+        self.assertGreater(len(body), 1000)
+
+    def test_static_rejects_traversal_and_unknown_types(self):
+        for path in ("/static/../auth.py", "/static/..%2Fauth.py", "/static/x/../../server.py",
+                     "/static/.hidden.js", "/static/server.py", "/static/missing.js"):
+            self.assertEqual(self.req("GET", path)[0], 404, path)
+
+    def test_pages_load_the_scene(self):
+        self.assertIn("/static/scene.min.js", self.req("GET", "/login")[2])
+
     def test_security_headers(self):
         _, h, _ = self.req("GET", "/login")
         self.assertEqual(h["X-Frame-Options"], "DENY")

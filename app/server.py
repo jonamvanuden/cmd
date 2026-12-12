@@ -14,6 +14,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from . import auth
+
+STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+STATIC_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}
 from .pages import dashboard_page, login_page
 
 limiter = auth.Limiter()
@@ -38,12 +41,13 @@ class Handler(BaseHTTPRequestHandler):
         jar = cookies.SimpleCookie(self.headers.get("Cookie") or "")
         return auth.session_user(jar[auth.COOKIE].value if auth.COOKIE in jar else None)
 
-    def send(self, code: int, body: str = "", ctype: str = "text/html; charset=utf-8", headers: dict | None = None):
-        data = body.encode()
+    def send(self, code: int, body: str | bytes = "", ctype: str = "text/html; charset=utf-8", headers: dict | None = None,
+             cache: str = "no-store"):
+        data = body if isinstance(body, bytes) else body.encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "same-origin")
@@ -82,6 +86,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/healthz":
             return self.send(200, "ok\n", "text/plain")
+        if path.startswith("/static/"):
+            return self.static(path[len("/static/"):])
         if path == "/login":
             if self.session():
                 return self.redirect("/")
@@ -92,6 +98,18 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             return self.send(200, dashboard_page(user))
         return self.send(404, "not found\n", "text/plain")
+
+    def static(self, name: str):
+        """Public assets (the login page needs them too). Flat folder, known extensions only."""
+        ext = os.path.splitext(name)[1]
+        if "/" in name or "\\" in name or name.startswith(".") or ext not in STATIC_TYPES:
+            return self.send(404, "not found\n", "text/plain")
+        try:
+            with open(os.path.join(STATIC_DIR, name), "rb") as f:
+                data = f.read()
+        except OSError:
+            return self.send(404, "not found\n", "text/plain")
+        return self.send(200, data, STATIC_TYPES[ext], cache="public, max-age=3600")
 
     def do_POST(self):
         path = urlparse(self.path).path
